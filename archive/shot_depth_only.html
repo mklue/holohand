@@ -1,0 +1,14 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#0a0a0a}iframe{width:1280px;height:820px;border:0}</style></head><body>
+<script type="module">
+const f=document.createElement('iframe'); f.src='index.html';
+f.onload=async()=>{
+  const d=f.contentDocument, w=f.contentWindow;
+  // upload depth only
+  const blob=await (await fetch('nanobanana_depth.jpeg')).blob();
+  const dt=new DataTransfer(); dt.items.add(new File([blob],'dep.jpg',{type:'image/jpeg'}));
+  const din=d.getElementById('upload-depth'); din.files=dt.files;
+  din.dispatchEvent(new Event('change',{bubbles:true}));
+  const iv=setInterval(()=>{ if(w.meshMesh&&w.meshMesh.geometry&&w.meshMesh.geometry.attributes.position.count>5000){clearInterval(iv);} },400);
+};
+document.body.appendChild(f);
+</script></body></html>

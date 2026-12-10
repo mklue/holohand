@@ -1,0 +1,48 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+window.__errs=[];
+window.onerror=(m,s,l,c,e)=>{window.__errs.push(m+' @'+l+':'+c+' '+(e&&e.stack||'').split('\n')[1]);};
+const f=document.createElement('iframe'); f.src='index.html'; f.style.cssText='width:1100px;height:700px;border:0';
+f.onload=()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ setTimeout(()=>{
+  try{
+    const cvs=d.querySelector('#canvas-container canvas');
+    L('canvas '+cvs.width+'x'+cvs.height);
+    const m0=w.__getMesh();
+    L('mesh ok='+!!m0);
+    const r=cvs.getBoundingClientRect();
+    L('rect '+JSON.stringify({l:Math.round(r.left),t:Math.round(r.top),w:Math.round(r.width)}));
+    const before={rx:m0.rotation.x,ry:m0.rotation.y,z:w.__getCam().position.z};
+    const sx=r.left+400,sy=r.top+300;
+    cvs.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:sx,clientY:sy,button:0}));
+    L('mousedown dispatched');
+    w.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:sx+120,clientY:sy+40}));
+    L('mousemove dispatched');
+    w.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,clientX:sx+120,clientY:sy+40}));
+    setTimeout(()=>{
+      try{
+        const m1=w.__getMesh();
+        L('rotY '+before.ry.toFixed(3)+' -> '+m1.rotation.y.toFixed(3));
+        L('rotX '+before.rx.toFixed(3)+' -> '+m1.rotation.x.toFixed(3));
+        L('ROTATE '+(Math.abs(m1.rotation.y-before.ry)>0.3?'PASS':'FAIL'));
+        const z0=w.__getCam().position.z;
+        for(let i=0;i<5;i++) cvs.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-100}));
+        L('wheel dispatched, target zoom='+w.__getZoom());
+        setTimeout(()=>{
+          try{
+            const z1=w.__getCam().position.z;
+            L('camZ '+z0.toFixed(2)+' -> '+z1.toFixed(2));
+            L('ZOOM '+(z1<z0-1?'PASS':'FAIL'));
+            L('ERRS: '+(window.__errs.join(' ; ')||'none'));
+          }catch(e){L('E3 '+e);}
+        },1200);
+      }catch(e){L('E2 '+e);}
+    },1200);
+  }catch(e){ L('E1 '+e+' '+(e.stack||'').split('\n').slice(0,3).join(' / ')); }
+ },9000);
+ setTimeout(()=>L('final errs: '+(window.__errs.join(' ; ')||'none')),20000);
+};
+document.body.appendChild(f);
+</script></body></html>

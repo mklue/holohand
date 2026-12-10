@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><body><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.width='1200px'; f.style.height='700px';
+f.onload=()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ setTimeout(()=>{
+   const btn=d.getElementById('capture-screenshot');
+   L('button present='+!!btn);
+   if(!btn) return;
+   btn.click();
+   setTimeout(()=>{
+     const gl=w.__getMesh&&w.__getMesh()?null:null;
+     L('clicked, no throw');
+     // Verify canvas has real pixels
+     const cvs=w.document.querySelector('canvas');
+     L('canvas='+(cvs?cvs.width+'x'+cvs.height:'none'));
+   },1500);
+ },9000);
+};
+document.body.appendChild(f);
+</script></body></html>

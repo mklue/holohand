@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HoloHand: Depth to Point Cloud</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+<!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- MediaPipe Hands (Pinned Version) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js"></script>
+    <!-- MediaPipe Drawing Utils (Added) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+    <!-- Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: 'Segoe UI', sans-serif; }
+        canvas { display: block; }
+        #webcam-preview {
+            transform: scaleX(-1); /* Mirror the webcam */
+            object-fit: cover;
+        }
+        .glass-panel {
+            background: rgba(20, 20, 20, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #111; }
+        ::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+        
+        .loading-spinner {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-radius: 50%;
+            border-top: 3px solid #3b82f6;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <!-- UI Overlay -->
+    <div class="absolute inset-0 pointer-events-none z-10 flex flex-col justify-between p-4 sm:p-6">
+        
+        <!-- Header -->
+        <div class="flex justify-between items-start pointer-events-auto">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tighter text-blue-400 flex items-center gap-2">
+                    <i data-lucide="box" class="w-6 h-6"></i> HoloHand
+                </h1>
+                <p class="text-xs text-gray-400 mt-1">Depth Map to Point Cloud Visualizer</p>
+            </div>
+
+            <!-- Status Indicator -->
+            <div id="status-badge" class="flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-red-900/30 text-red-400 border border-red-900/50">
+                <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
+                Camera Off
+            </div>
+        </div>
+
+        <!-- Controls Sidebar (Right) -->
+        <div class="absolute top-20 right-4 w-64 glass-panel rounded-xl p-4 pointer-events-auto flex flex-col gap-4 shadow-2xl transition-transform duration-300 transform translate-x-0" id="controls-panel">
+            
+            <!-- Webcam Preview -->
+            <div class="relative w-full aspect-video bg-black rounded-lg overflow-hidden border border-gray-700 group">
+                <video id="webcam-video" class="w-full h-full object-cover opacity-50" playsinline muted autoplay></video>
+                <canvas id="webcam-canvas" class="absolute inset-0 w-full h-full object-cover"></canvas>
+                
+                <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/60">
+                    <button id="toggle-cam-btn" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-md text-xs font-bold transition-colors">
+                        Start Camera
+                    </button>
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                <div class="text-xs font-bold text-gray-500 uppercase tracking-wider">Visuals</div>
+                
+                <!-- File Uploads -->
+                <label class="cursor-pointer bg-blue-700 hover:bg-blue-600 border border-blue-500 rounded-lg p-3 text-center transition-colors block">
+                    <i data-lucide="sparkles" class="w-5 h-5 mx-auto mb-1 text-white"></i>
+                    <span class="text-[10px] text-white font-medium block">Photo &rarr; 3D (auto depth)</span>
+                    <input type="file" id="upload-photo" accept="image/*" class="hidden">
+                </label>
+                <div id="depth-progress" class="hidden">
+                    <div class="flex justify-between text-[10px] text-gray-400 mb-1"><span id="depth-stage">Loading model…</span><span id="depth-pct"></span></div>
+                    <div class="w-full h-1 bg-gray-800 rounded"><div id="depth-bar" class="h-1 bg-blue-500 rounded transition-all" style="width:0%"></div></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="cursor-pointer bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg p-2 text-center transition-colors">
+                        <i data-lucide="image" class="w-4 h-4 mx-auto mb-1 text-blue-400"></i>
+                        <span class="text-[10px] text-gray-300 block">Color only</span>
+                        <input type="file" id="upload-color" accept="image/*" class="hidden">
+                    </label>
+                    <label class="cursor-pointer bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg p-2 text-center transition-colors">
+                        <i data-lucide="layers" class="w-4 h-4 mx-auto mb-1 text-purple-400"></i>
+                        <span class="text-[10px] text-gray-300 block">Depth only</span>
+                        <input type="file" id="upload-depth" accept="image/*" class="hidden">
+                    </label>
+                </div>
+
+                <!-- Settings -->
+                <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                    <input type="checkbox" id="lighting-toggle" checked class="accent-blue-500">
+                    Shade relief with light
+                </label>
+
+                <div>
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">Point Size</div>
+                    <input type="range" id="point-size" min="0.01" max="0.3" step="0.01" value="0.05" class="w-full h-1 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+                
+                <div>
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">Depth Scale</div>
+                    <input type="range" id="depth-scale" min="1" max="100" step="1" value="34" class="w-full h-1 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+            </div>
+
+            <!-- Instructions -->
+            <div class="bg-blue-900/20 border border-blue-500/20 rounded-lg p-3">
+                <div class="flex items-center gap-2 mb-2">
+                    <i data-lucide="hand" class="w-4 h-4 text-blue-400"></i>
+                    <span class="text-xs font-bold text-blue-200">Gestures</span>
+                </div>
+                <ul class="text-[10px] text-gray-300 space-y-1 ml-1">
+                    <li class="flex items-center gap-2"><div class="w-1 h-1 bg-blue-400 rounded-full"></div> <span><b>Move Hand:</b> Rotate Object</span></li>
+                    <li class="flex items-center gap-2"><div class="w-1 h-1 bg-blue-400 rounded-full"></div> <span><b>Pinch (Index+Thumb):</b> Zoom</span></li>
+                </ul>
+            </div>
+            
+            <button id="reset-view" class="w-full py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-xs font-medium text-gray-300 border border-gray-700 transition-colors">
+                Reset View
+            </button>
+        </div>
+    </div>
+
+    <!-- Main 3D Canvas -->
+    <div id="canvas-container" class="absolute inset-0 z-0 bg-gradient-to-b from-gray-900 to-black cursor-move"></div>
+
+    <!-- Hidden Canvas for Image Processing -->
+    <canvas id="processing-canvas" style="display: none;"></canvas>
+
+    <script>
+        // --- Icons ---
+        lucide.createIcons();
+
+        // --- App State ---
+        const state = {
+            isCamRunning: false,
+            handDetected: false,
+            isPinching: false,
+            rotation: { x: 0, y: 0 },
+            zoom: 15, // Camera Z position
+            sensitivity: 2.0, // Reduced slightly for better control
+            
+            // Image Data
+            colorImage: null,
+            depthImage: null,
+            
+            // Default generated texture size
+            width: 200,
+            height: 200
+        };
+
+        // --- Three.js Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000000, 0.02);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = state.zoom * 2.4;
+        camera.position.y = 5;
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        // --- Point Cloud Logic ---
+        let pointsMesh;
+        
+        function generateDefaultTextures() {
+            // Create a cool mathematical wave as default
+            const size = 200;
+            const dataColor = new Uint8Array(3 * size * size);
+            const dataDepth = new Uint8Array(size * size); // Grayscale
+
+            for (let i = 0; i < size * size; i++) {
+                const x = i % size;
+                const y = Math.floor(i / size);
+                
+                // Normalized coords -1 to 1
+                const nx = (x / size) * 2 - 1;
+                const ny = (y / size) * 2 - 1;
+                const dist = Math.sqrt(nx*nx + ny*ny);
+
+                // Wave function
+                const wave = Math.sin(nx * 10 + performance.now() * 0.00) * Math.cos(ny * 10);
+                const val = (wave + 1) / 2; // 0 to 1
+
+                // Depth (0-255)
+                const depthVal = Math.floor((Math.sin(dist * 10) * 0.5 + 0.5) * 255);
+                dataDepth[i] = depthVal;
+
+                // Color
+                dataColor[3 * i] = 50 + depthVal * 0.8; // R
+                dataColor[3 * i + 1] = 100 + (1-dist)*100; // G
+                dataColor[3 * i + 2] = 200; // B
+            }
+            return { color: dataColor, depth: dataDepth, width: size, height: size };
+        }
+
+        let meshMesh = null;
+        let depthBuf = null;   // Int16Array of depths 0-255
+        let colorBuf = null;   // Uint8Array RGB
+        let bufW = 0, bufH = 0;
+
+        function createPointCloud(colorData, depthData, w, h) {
+            // Kept as the entry point name so listeners and upload handlers still work.
+            depthBuf = depthData; colorBuf = colorData; bufW = w; bufH = h;
+            buildMesh();
+        }
+
+        function fitCameraToMesh() {
+            if (!meshMesh) return;
+            meshMesh.geometry.computeBoundingBox();
+            const bb = meshMesh.geometry.boundingBox;
+            if (!bb || !isFinite(bb.max.x)) return;
+            const halfW = (bb.max.x - bb.min.x) / 2;
+            const halfH = (bb.max.y - bb.min.y) / 2;
+            const vFov = camera.fov * Math.PI / 180;
+            const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+            // distance needed to fit width and height with a margin
+            const distV = halfH / Math.tan(vFov / 2);
+            const distH = halfW / Math.tan(hFov / 2);
+            const dist = Math.max(distV, distH) * 1.3;
+            camera.position.z = Math.max(dist, 12);
+            camera.near = Math.max(0.1, dist * 0.01);
+            camera.far = dist * 12;
+            camera.updateProjectionMatrix();
+            state.zoom = camera.position.z / 2.4;
+            // centre vertically on the mesh
+            meshMesh.position.set(0, -(bb.max.y + bb.min.y) / 2, 0);
+        }
+
+        function buildMesh() {
+            if (!depthBuf) return;
+            if (meshMesh) { scene.remove(meshMesh); meshMesh.geometry.dispose(); meshMesh.material.dispose(); }
+
+            const w = bufW, h = bufH;
+            const depthScale = parseFloat(document.getElementById('depth-scale').value) / 4;
+
+            // Plane grid at 60% downsample from the depth buffer to keep triangle count sane.
+            const step = Math.max(1, Math.floor(w / 320));
+            const gw = Math.floor((w - 1) / step) + 1;
+            const gh = Math.floor((h - 1) / step) + 1;
+            const numVerts = gw * gh;
+
+            const positions = new Float32Array(numVerts * 3);
+            const colors    = new Float32Array(numVerts * 3);
+            const uvs       = new Float32Array(numVerts * 2);
+
+            for (let gy = 0; gy < gh; gy++) {
+                for (let gx = 0; gx < gw; gx++) {
+                    const v = gy * gw + gx;
+                    const px = Math.min(w - 1, gx * step);
+                    const py = Math.min(h - 1, gy * step);
+                    const si = py * w + px;
+
+                    // depthBuf is bright=far (app convention). Mesh must push near
+                    // objects toward the viewer, so invert again here.
+                    const zn = 1 - (depthBuf[si] / 255);
+                    positions[3*v]   = (px - w / 2) * 0.045;
+                    positions[3*v+1] = -(py - h / 2) * 0.045;
+                    positions[3*v+2] = zn * depthScale;
+
+                    colors[3*v]   = colorBuf[3*si]   / 255;
+                    colors[3*v+1] = colorBuf[3*si+1] / 255;
+                    colors[3*v+2] = colorBuf[3*si+2] / 255;
+
+                    uvs[2*v]   = px / (w - 1);
+                    uvs[2*v+1] = 1 - (py / (h - 1));
+                }
+            }
+
+            const indices = [];
+            for (let gy = 0; gy < gh - 1; gy++) {
+                for (let gx = 0; gx < gw - 1; gx++) {
+                    const a = gy * gw + gx;
+                    const b = a + 1;
+                    const c = a + gw;
+                    const d = c + 1;
+                    indices.push(a, c, b,  b, c, d);
+                }
+            }
+
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+            geometry.computeBoundingSphere();
+
+            const useLight = document.getElementById('lighting-toggle') ? document.getElementById('lighting-toggle').checked : true;
+            const material = useLight ? new THREE.MeshLambertMaterial({
+                vertexColors: true,
+                side: THREE.DoubleSide,
+                flatShading: false,
+            }) : new THREE.MeshBasicMaterial({
+                vertexColors: true,
+                side: THREE.DoubleSide,
+                wireframe: document.getElementById('wireframe-toggle')?.checked || false
+            });
+            if (useLight) material.wireframe = document.getElementById('wireframe-toggle')?.checked || false;
+
+            meshMesh = new THREE.Mesh(geometry, material);
+            pointsMesh = meshMesh;   // alias so existing camera/rotation code drives it
+            meshMesh.position.y = 0; scene.add(meshMesh); meshMesh.rotation.x = 0; meshMesh.rotation.y = 0;
+
+            fitCameraToMesh();
+        }
+
+        // Key light: upper-left, offset so relief casts visible shading.
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+        keyLight.position.set(-1.2, 1.4, 2.2);
+        scene.add(keyLight);
+        const rimLight = new THREE.DirectionalLight(0x88bbff, 0.45);
+        rimLight.position.set(1.6, -0.8, 1.2);
+        scene.add(rimLight);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+
+        // Initialize with default wave
+        const defData = generateDefaultTextures();
+        createPointCloud(defData.color, defData.depth, defData.width, defData.height);
+
+        // --- Image Processing Utilities ---
+        const processCanvas = document.getElementById('processing-canvas');
+        const ctx = processCanvas.getContext('2d');
+
+        function getImageData(img) {
+            processCanvas.width = 640; // Downscale for performance
+            processCanvas.height = 200 * (img.height / img.width);
+            ctx.drawImage(img, 0, 0, processCanvas.width, processCanvas.height);
+            const imgData = ctx.getImageData(0, 0, processCanvas.width, processCanvas.height);
+            return {
+                data: imgData.data, // RGBA
+                width: processCanvas.width,
+                height: processCanvas.height
+            };
+        }
+
+        // Handle Image Uploads
+        let currentImg = null;
+        let currentDepth = null;
+
+        function updateSceneFromImages() {
+            if (!currentImg && !currentDepth) return;
+            
+            // If only one is uploaded, we might need a fallback or wait. 
+            // For now, let's assume if RGB is up, we use flat depth, if Depth is up, we use white color.
+            
+            let w = 640, h = 640;
+            let colorArr, depthArr;
+
+            if (currentImg) {
+                const processed = getImageData(currentImg);
+                w = processed.width;
+                h = processed.height;
+                
+                // Extract RGB from RGBA
+                colorArr = new Uint8Array(w * h * 3);
+                for(let i=0; i<w*h; i++) {
+                    colorArr[3*i] = processed.data[4*i];
+                    colorArr[3*i+1] = processed.data[4*i+1];
+                    colorArr[3*i+2] = processed.data[4*i+2];
+                }
+            } else {
+                // White fallback
+                // Need w/h from depth
+                if(currentDepth) {
+                   const d = getImageData(currentDepth);
+                   w = d.width; h = d.height;
+                }
+                colorArr = new Uint8Array(w*h*3).fill(255);
+            }
+
+            if (currentDepth) {
+                const processed = getImageData(currentDepth);
+                // Resize depth to match color if needed (simplified: assume similar aspect or just force resize in drawImage)
+                // For robust implementation, we force depth to match color dimensions
+                processCanvas.width = w;
+                processCanvas.height = h;
+                ctx.drawImage(currentDepth, 0, 0, w, h);
+                const dData = ctx.getImageData(0, 0, w, h).data;
+                
+                depthArr = new Uint8Array(w * h);
+                for(let i=0; i<w*h; i++) {
+                    // Use Red channel as depth intensity
+                    depthArr[i] = dData[4*i];
+                }
+            } else {
+                // Flat plane fallback
+                depthArr = new Uint8Array(w * h).fill(100);
+            }
+
+            createPointCloud(colorArr, depthArr, w, h);
+        }
+
+        document.getElementById('upload-color').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if(!file) return;
+            const img = new Image();
+            img.onload = () => { currentImg = img; updateSceneFromImages(); };
+            img.src = URL.createObjectURL(file);
+        });
+
+        document.getElementById('upload-depth').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if(!file) return;
+            const img = new Image();
+            img.onload = () => { currentDepth = img; updateSceneFromImages(); };
+            img.src = URL.createObjectURL(file);
+        });
+
+        // --- In-Browser Depth Estimation (Depth Anything V2 Small, ONNX Runtime Web / WASM) ---
+        const DEPTH_MODEL = 'depthmodel/onnx/model_fp16.onnx';
+        const DEPTH_SIZE = 518;          // the model's fixed input resolution
+        const DEPTH_MEAN = [0.485, 0.456, 0.406];
+        const DEPTH_STD  = [0.229, 0.224, 0.225];
+        let ortRuntime = null, depthSession = null;
+
+        function setDepthUI(show, stage, pct, failed) {
+            const wrap = document.getElementById('depth-progress');
+            const stageEl = document.getElementById('depth-stage');
+            const bar = document.getElementById('depth-bar');
+            const pctEl = document.getElementById('depth-pct');
+            if (wrap) wrap.classList.toggle('hidden', !show);
+            if (stage && stageEl) stageEl.textContent = stage;
+            if (pct != null && bar) bar.style.width = pct + '%';
+            if (pct != null && pctEl) pctEl.textContent = pct ? pct + '%' : '';
+            if (bar) bar.style.background = failed ? '#dc2626' : '#3b82f6';
+        }
+
+        async function getDepthSession() {
+            if (depthSession) return depthSession;
+            setDepthUI(true, 'Loading ONNX runtime…', 5);
+            if (!ortRuntime) {
+                const mod = await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.wasm.min.mjs');
+                ortRuntime = mod.default || mod;
+            }
+            ortRuntime.env.wasm.numThreads = 1;              // single-thread: no COOP/COEP headers needed
+            ortRuntime.env.wasm.wasmPaths = location.origin + '/ort/';   // MUST be relative to origin
+            setDepthUI(true, 'Downloading depth model (27 MB, cached after first run)…', 15);
+            depthSession = await ortRuntime.InferenceSession.create(DEPTH_MODEL, { executionProviders: ['wasm'] });
+            setDepthUI(true, 'Model ready', 40);
+            return depthSession;
+        }
+
+        function loadImageFromFile(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('could not decode image'));
+                img.src = URL.createObjectURL(file);
+            });
+        }
+
+        async function estimateDepth(imgEl) {
+            const ort = ortRuntime || (await getDepthSession(), ortRuntime);
+            const S = DEPTH_SIZE;
+
+            // Letterbox into the model's square input, then normalise with ImageNet stats.
+            const cv = document.createElement('canvas');
+            cv.width = S; cv.height = S;
+            const g = cv.getContext('2d', { willReadFrequently: true });
+            g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+            const r = Math.min(S / imgEl.width, S / imgEl.height);
+            const dw = imgEl.width * r, dh = imgEl.height * r;
+            g.drawImage(imgEl, (S - dw) / 2, (S - dh) / 2, dw, dh);
+            const px = g.getImageData(0, 0, S, S).data;
+
+            const data = new Float32Array(3 * S * S);
+            for (let i = 0; i < S * S; i++) {
+                for (let ch = 0; ch < 3; ch++) {
+                    data[ch * S * S + i] = (px[i * 4 + ch] / 255 - DEPTH_MEAN[ch]) / DEPTH_STD[ch];
+                }
+            }
+
+            setDepthUI(true, 'Estimating depth…', 60);
+            const out = await depthSession.run({ pixel_values: new ort.Tensor('float32', data, [1, 3, S, S]) });
+            const key = Object.keys(out)[0];
+            const dims = out[key].dims;
+            const H = dims[dims.length - 2], W = dims[dims.length - 1];
+            const d = out[key].data;
+
+            let mn = Infinity, mx = -Infinity;
+            for (let i = 0; i < W * H; i++) { const v = d[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+
+            // Depth Anything emits inverse depth (large = near). The renderer treats
+            // bright as far, so invert and normalise to 0-255.
+            const depthArr = new Uint8Array(W * H);
+            const span = (mx - mn) || 1;
+            for (let i = 0; i < W * H; i++) {
+                depthArr[i] = Math.round(Math.max(0, Math.min(1, 1 - (d[i] - mn) / span)) * 255);
+            }
+            return { depth: depthArr, width: W, height: H };
+        }
+
+        async function photoToDepthAndRender(imgEl) {
+            try {
+                console.log('[depth] start');
+                setDepthUI(true, 'Starting…', 2);
+                await getDepthSession();
+                console.log('[depth] session ok');
+                const { depth, width, height } = await estimateDepth(imgEl);
+                console.log('[depth] estimated', width, height);
+
+                setDepthUI(true, 'Building mesh…', 85);
+                const W = 640, H = Math.max(1, Math.round(imgEl.height / imgEl.width * W));
+                const cc = document.createElement('canvas');
+                cc.width = W; cc.height = H;
+                cc.getContext('2d').drawImage(imgEl, 0, 0, W, H);
+                const cd = cc.getContext('2d').getImageData(0, 0, W, H).data;
+                const colorArr = new Uint8Array(W * H * 3);
+                for (let i = 0; i < W * H; i++) {
+                    colorArr[3 * i] = cd[4 * i];
+                    colorArr[3 * i + 1] = cd[4 * i + 1];
+                    colorArr[3 * i + 2] = cd[4 * i + 2];
+                }
+
+                // Resample the square depth output to the colour aspect / resolution.
+                const dz = document.createElement('canvas');
+                dz.width = width; dz.height = height;
+                const zg = dz.getContext('2d');
+                const zid = zg.createImageData(width, height);
+                for (let i = 0; i < width * height; i++) {
+                    zid.data[4 * i] = zid.data[4 * i + 1] = zid.data[4 * i + 2] = depth[i];
+                    zid.data[4 * i + 3] = 255;
+                }
+                zg.putImageData(zid, 0, 0);
+
+                const sc = document.createElement('canvas');
+                sc.width = W; sc.height = H;
+                // Re-letterbox the depth the same way the photo was letterboxed,
+                // so the two align.
+                const sctx = sc.getContext('2d');
+                sctx.fillStyle = '#808080'; sctx.fillRect(0, 0, W, H);
+                const rr = Math.min(W / width, H / height);
+                const sw = width * rr, sh = height * rr;
+                sctx.drawImage(dz, (W - sw) / 2, (H - sh) / 2, sw, sh);
+                const sd = sctx.getImageData(0, 0, W, H).data;
+                const depthArr = new Uint8Array(W * H);
+                for (let i = 0; i < W * H; i++) depthArr[i] = sd[4 * i];
+
+                currentImg = imgEl;
+                window.currentImg = imgEl;
+                console.log('[depth] calling createPointCloud', W, H);
+                createPointCloud(colorArr, depthArr, W, H);
+                console.log('[depth] mesh built:' + (meshMesh && meshMesh.geometry ? meshMesh.geometry.attributes.position.count : 'NONE'));
+
+                setDepthUI(true, 'Done', 100);
+                const b = document.getElementById('status-badge');
+                if (b) b.innerHTML = '<div class="w-2 h-2 rounded-full bg-green-500"></div> Depth Generated';
+                setTimeout(() => setDepthUI(false), 1400);
+            } catch (err) {
+                console.log('[depth] FAILED ' + (err && err.message) + ' | ' + String(err && err.stack).split('\n')[1]);
+                setDepthUI(true, 'Failed: ' + (err.message || err), 100, true);
+            }
+        }
+
+        document.getElementById('upload-photo').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                const img = await loadImageFromFile(file);
+                await photoToDepthAndRender(img);
+            } catch (err) {
+                setDepthUI(true, 'Failed: ' + (err.message || err), 100, true);
+            }
+        });
+
+        // --- Controls Listeners ---
+        document.getElementById('point-size').addEventListener('input', (e) => {
+            // point size is meaningless on a mesh; no-op (slider kept for layout)
+        });
+
+        document.getElementById('depth-scale').addEventListener('input', (e) => {
+            // Need to regenerate geometry positions efficiently
+            // For this demo, just re-trigger full update if we store data, 
+            // but easier: just iterate positions array
+            if(!pointsMesh) return;
+            // Since we didn't store raw depth data in global scope for efficiency, 
+            // we will just re-update if images exist, or ignore.
+            // A proper app would store the raw buffers.
+            // Let's just update the Z scale of the mesh object for performance!
+            // Actually changing geometry is better for points, but scaling mesh Z works if points are oriented right.
+            // Our points are z-up in local space? No, Z is depth.
+            // pointsMesh.scale.z = e.target.value / 10; 
+            // But re-generating is cleaner visually.
+            buildMesh();
+        });
+
+        document.getElementById('lighting-toggle').addEventListener('change', () => buildMesh());
+
+        document.getElementById('reset-view').addEventListener('click', () => {
+            state.rotation.x = 0;
+            state.rotation.y = 0;
+            camera.position.z = state.zoom * 2.4;
+            pointsMesh.rotation.set(0,0,0);
+        });
+
+
+        // --- MediaPipe Hand Tracking ---
+        const videoElement = document.getElementById('webcam-video');
+        const canvasElement = document.getElementById('webcam-canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const statusBadge = document.getElementById('status-badge');
+        const toggleBtn = document.getElementById('toggle-cam-btn');
+
+        function onResults(results) {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                state.handDetected = true;
+                const landmarks = results.multiHandLandmarks[0];
+                
+                // Draw landmarks
+                if (window.drawConnectors && window.drawLandmarks) {
+                    drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#00FF00', lineWidth: 2});
+                    drawLandmarks(canvasCtx, landmarks, {color: '#FF0000', lineWidth: 1});
+                }
+
+                // --- Control Logic ---
+                
+                // 1. Rotation (Virtual Joystick based on Palm Center)
+                const palmX = landmarks[9].x; // 0 to 1
+                const palmY = landmarks[9].y; // 0 to 1
+
+                const deadzone = 0.05; // Smaller deadzone
+                const centerX = 0.5;
+                const centerY = 0.5;
+
+                let dx = palmX - centerX;
+                let dy = palmY - centerY;
+
+                // Apply deadzone
+                if (Math.abs(dx) < deadzone) dx = 0;
+                else dx = dx > 0 ? dx - deadzone : dx + deadzone;
+                
+                if (Math.abs(dy) < deadzone) dy = 0;
+                else dy = dy > 0 ? dy - deadzone : dy + deadzone;
+
+                // FIX: Set velocity directly, do NOT accumulate (+=). 
+                // Using = makes it act like a joystick (position = speed)
+                state.rotation.y = dx * state.sensitivity; 
+                state.rotation.x = dy * state.sensitivity;
+
+                // 2. Zoom (Pinch Detection)
+                const thumb = landmarks[4];
+                const index = landmarks[8];
+                const dist = Math.sqrt(Math.pow(thumb.x - index.x, 2) + Math.pow(thumb.y - index.y, 2));
+
+                if (dist < 0.05) {
+                    state.isPinching = true;
+                    // Zoom In
+                    state.zoom = Math.max(2, state.zoom - 0.5);
+                    statusBadge.innerHTML = `<div class="w-2 h-2 rounded-full bg-blue-500"></div> Zooming`;
+                    statusBadge.className = "flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-blue-900/30 text-blue-400 border border-blue-900/50";
+                } else {
+                    state.isPinching = false;
+                    statusBadge.innerHTML = `<div class="w-2 h-2 rounded-full bg-green-500"></div> Hand Active`;
+                    statusBadge.className = "flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-green-900/30 text-green-400 border border-green-900/50";
+                }
+
+            } else {
+                state.handDetected = false;
+                // FIX: Reset rotation velocity when hand is lost so it stops spinning
+                state.rotation.x = 0;
+                state.rotation.y = 0;
+                
+                statusBadge.innerHTML = `<div class="w-2 h-2 rounded-full bg-yellow-500 animate-pulse"></div> Searching...`;
+                statusBadge.className = "flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-yellow-900/30 text-yellow-400 border border-yellow-900/50";
+            }
+            canvasCtx.restore();
+        }
+
+        // Updated Hands initialization with pinned version
+        const hands = new Hands({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}`;
+        }});
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onResults);
+
+        let animationFrameId;
+
+        async function startCamera() {
+            try {
+                statusBadge.innerHTML = `<div class="w-2 h-2 rounded-full bg-yellow-500 animate-pulse"></div> Requesting Access...`;
+                
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 320 },
+                        height: { ideal: 240 },
+                        facingMode: "user"
+                    }
+                });
+
+                videoElement.srcObject = stream;
+                await videoElement.play();
+
+                state.isCamRunning = true;
+                
+                // Update UI
+                toggleBtn.innerText = "Stop Camera";
+                toggleBtn.classList.remove('bg-blue-600', 'hover:bg-blue-500');
+                toggleBtn.classList.add('bg-red-600', 'hover:bg-red-500');
+                statusBadge.innerHTML = `<div class="w-2 h-2 rounded-full bg-yellow-500 animate-pulse"></div> Initializing ML...`;
+                statusBadge.className = "flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-yellow-900/30 text-yellow-400 border border-yellow-900/50";
+
+                // Start Detection Loop
+                async function detect() {
+                    if (!state.isCamRunning) return;
+                    if (videoElement.readyState >= 2) {
+                        await hands.send({image: videoElement});
+                    }
+                    animationFrameId = requestAnimationFrame(detect);
+                }
+                detect();
+
+            } catch (err) {
+                console.error("Camera Error:", err);
+                statusBadge.innerHTML = `<div class="w-2 h-2 rounded-full bg-red-500"></div> Error: ${err.name}`;
+                statusBadge.className = "flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-red-900/30 text-red-400 border border-red-900/50";
+                alert("Could not start camera. Please check permissions.");
+                state.isCamRunning = false;
+            }
+        }
+
+        function stopCamera() {
+            state.isCamRunning = false;
+            if (videoElement.srcObject) {
+                const tracks = videoElement.srcObject.getTracks();
+                tracks.forEach(track => track.stop());
+                videoElement.srcObject = null;
+            }
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+            }
+            
+            // UI Reset
+            toggleBtn.innerText = "Start Camera";
+            toggleBtn.classList.remove('bg-red-600', 'hover:bg-red-500');
+            toggleBtn.classList.add('bg-blue-600', 'hover:bg-blue-500');
+            statusBadge.innerHTML = `<div class="w-2 h-2 rounded-full bg-red-500"></div> Camera Off`;
+            statusBadge.className = "flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-red-900/30 text-red-400 border border-red-900/50";
+            
+            // Clear canvas
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+        }
+
+        toggleBtn.addEventListener('click', () => {
+            if (state.isCamRunning) {
+                stopCamera();
+            } else {
+                startCamera();
+            }
+        });
+
+        // --- Mouse Fallback ---
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+
+        document.addEventListener('mousedown', () => isDragging = true);
+        document.addEventListener('mouseup', () => isDragging = false);
+        document.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const deltaMove = {
+                    x: e.offsetX - previousMousePosition.x,
+                    y: e.offsetY - previousMousePosition.y
+                };
+                
+                // Directly rotate mesh or update state rotation?
+                // Let's update pointsMesh rotation directly for mouse
+                if(pointsMesh) {
+                    pointsMesh.rotation.y += deltaMove.x * 0.01;
+                    pointsMesh.rotation.x += deltaMove.y * 0.01;
+                }
+            }
+            previousMousePosition = { x: e.offsetX, y: e.offsetY };
+        });
+
+        // --- Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (pointsMesh) {
+                // Apply "Joystick" rotation from Hands (State)
+                // Use a smaller multiplier for smooth movement
+                pointsMesh.rotation.y += state.rotation.y * 0.1; 
+                pointsMesh.rotation.x += state.rotation.x * 0.1;
+
+                // Smooth Zoom
+                if (Math.abs(state.zoom * 2.4 - camera.position.z) > 0.01) camera.position.z += (state.zoom * 2.4 - camera.position.z) * 0.1;
+                
+                // Idle Animation if no interaction
+                if (!state.handDetected && !isDragging) {
+                    pointsMesh.rotation.y += 0.002;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Handle Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+
+    </script>
+
+    <script>
+      // --- DEMO AUTOLOAD (replicated by Pixie 2026-12-09) ---
+      window.addEventListener('load', () => {
+        const load = (url) => new Promise((res) => {
+          const im = new Image();
+          im.onload = () => res(im);
+          im.onerror = () => { console.error('failed', url); res(null); };
+          im.src = url;
+        });
+        setTimeout(async () => {
+          const [c, d] = await Promise.all([load('test_photo.jpg'), load('test_photo_depth.png')]);
+          if (c && d) {
+            currentImg = c;
+            currentDepth = d;
+            updateSceneFromImages();
+            const b = document.getElementById('status-badge');
+            if (b) b.innerHTML = '<div class="w-2 h-2 rounded-full bg-green-500"></div> Demo Loaded';
+            console.log('DEMO_LOADED', c.width, d.width);
+          }
+        }, 1000);
+      });
+    </script>
+  </body>
+</html>

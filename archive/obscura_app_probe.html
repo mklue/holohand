@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><pre id="o">start</pre>
+<script type="module">
+const L=m=>{document.getElementById('o').textContent+=String(m)+"\n";};
+(async()=>{
+try{
+  const t0=performance.now();
+  L('1 import ort-web');
+  const ort=(await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.wasm.min.mjs')).default;
+  L('2 imported '+(performance.now()-t0|0)+'ms');
+  ort.env.wasm.numThreads=1;
+  ort.env.wasm.wasmPaths=location.origin+'/ort/';
+  L('3 wasmPaths='+ort.env.wasm.wasmPaths);
+  const t1=performance.now();
+  const sess=await ort.InferenceSession.create('depthmodel/onnx/model_fp16.onnx',{executionProviders:['wasm']});
+  L('4 SESSION OK '+(performance.now()-t1|0)+'ms inputs='+JSON.stringify(sess.inputNames));
+
+  const img=new Image();
+  await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('img load'));img.src='test_photo.jpg';});
+  L('5 image '+img.width+'x'+img.height);
+  const S=518, cv=document.createElement('canvas'); cv.width=S; cv.height=S;
+  const g=cv.getContext('2d',{willReadFrequently:true});
+  g.fillStyle='#000'; g.fillRect(0,0,S,S);
+  const r=Math.min(S/img.width,S/img.height), dw=img.width*r, dh=img.height*r;
+  g.drawImage(img,(S-dw)/2,(S-dh)/2,dw,dh);
+  const px=g.getImageData(0,0,S,S).data;
+  const mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225];
+  const data=new Float32Array(3*S*S);
+  for(let i=0;i<S*S;i++)for(let ch=0;ch<3;ch++)data[ch*S*S+i]=(px[i*4+ch]/255-mean[ch])/std[ch];
+  L('6 tensor built');
+  const t2=performance.now();
+  const out=await sess.run({pixel_values:new ort.Tensor('float32',data,[1,3,S,S])});
+  const k=Object.keys(out)[0];
+  L('7 INFERENCE '+(performance.now()-t2|0)+'ms dims='+JSON.stringify(out[k].dims));
+  L('SUCCESS');
+  window.DONE=true;
+}catch(e){L('FAIL '+(e&&e.message));}
+})();
+</script></body></html>

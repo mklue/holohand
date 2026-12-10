@@ -1,0 +1,9 @@
+# HolloHand server dependencies (GPU depth path)
+# CPU-only / browser-fallback use needs none of these — the page degrades
+# to an in-browser ONNX model when /api/depth is unavailable.
+torch>=2.1
+diffusers>=0.27
+transformers>=4.36
+accelerate>=0.24
+pillow
+numpy

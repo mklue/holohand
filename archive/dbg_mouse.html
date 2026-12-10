@@ -1,0 +1,53 @@
+<!DOCTYPE html><html><body><style>body{margin:0}iframe{width:1100px;height:700px;border:0}</style><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html';
+f.onload=()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ setTimeout(()=>{
+  const cvs=d.querySelector('#canvas-container canvas');
+  if(!cvs){L('no canvas');return;}
+  L('canvas '+cvs.width+'x'+cvs.height);
+  L('mesh ready='+(!!(w.__getMesh&&w.__getMesh())));
+  const m0=w.__getMesh(); L('m='+!!m0);
+  const before={rx:m0.rotation.x, ry:m0.rotation.y, z:w.camera.position.z};
+  L('before captured z='+before.z);
+
+  // --- simulate left-drag across the canvas ---
+  const r=cvs.getBoundingClientRect();
+  const sx=r.left+400, sy=r.top+300;
+  cvs.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:sx,clientY:sy,button:0}));
+  w.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:sx+120,clientY:sy+40}));
+  w.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,clientX:sx+120,clientY:sy+40}));
+  setTimeout(()=>{
+   const after={rx:w.__getMesh().rotation.x, ry:w.__getMesh().rotation.y, z:w.camera.position.z};
+   L('drag: rotY '+before.ry.toFixed(3)+' -> '+after.ry.toFixed(3)+'  (delta '+(after.ry-before.ry).toFixed(3)+')');
+   L('drag: rotX '+before.rx.toFixed(3)+' -> '+after.rx.toFixed(3));
+
+   // --- simulate wheel zoom ---
+   const z0=w.camera.position.z;
+   for(let i=0;i<5;i++) cvs.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-100}));
+   setTimeout(()=>{
+     const z1=w.camera.position.z;
+     L('wheel in: camera.z '+z0.toFixed(2)+' -> '+z1.toFixed(2)+(z1<z0?' ZOOMED IN ok':' FAIL'));
+     for(let i=0;i<10;i++) cvs.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:120}));
+     setTimeout(()=>{
+       const z2=w.camera.position.z;
+       L('wheel out: camera.z '+z1.toFixed(2)+' -> '+z2.toFixed(2)+(z2>z1?' ZOOMED OUT ok':' FAIL'));
+       // --- slider must NOT rotate the model ---
+       const ry0=w.__getMesh().rotation.y;
+       const sl=d.getElementById('depth-scale');
+       sl.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:900,clientY:600,button:0}));
+       w.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:940,clientY:600}));
+       w.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,clientX:940,clientY:600}));
+       setTimeout(()=>{
+         const ry1=w.__getMesh().rotation.y;
+         L('drag on side panel while not over canvas: rotY delta='+(ry1-ry0).toFixed(4)+(Math.abs(ry1-ry0)<0.01?' IGNORED ok':' LEAKED'));
+       },300);
+     },900);
+   },900);
+  },900);
+ },9000);
+};
+document.body.appendChild(f);
+</script></body></html>

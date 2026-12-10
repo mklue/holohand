@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><body><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.width='1200px'; f.style.height='700px';
+f.onload=async()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ const blob=await (await fetch('shot_src.jpg')).blob();
+ const dt=new DataTransfer(); dt.items.add(new File([blob],'p.jpg',{type:'image/jpeg'}));
+ const inp=d.getElementById('upload-photo'); inp.files=dt.files;
+ inp.dispatchEvent(new Event('change',{bubbles:true}));
+ setTimeout(()=>{
+   const m=w.meshMesh; const g=(w.__meshGrid||{}); if(!m){L("retry at 18s, badge="+d.getElementById("status-badge").innerText);} 
+   L('mesh='+!!m+' grid='+JSON.stringify(g));
+   if(!m) return;
+   const pos=m.geometry.attributes.position, n=pos.count, gw=g.gw||1;
+   // top-left of photo (row 0, col 0) and bottom-centre
+   const topIdx=0;
+   const botIdx=Math.floor((g.gh-1)) * gw + Math.floor(gw/2);
+   // near leaf region: left edge middle
+   const leafIdx=Math.floor(g.gh*0.5)*gw + Math.floor(gw*0.06);
+   const skyIdx=Math.floor(g.gh*0.08)*gw + Math.floor(gw*0.52);
+   L('z top-left='+pos.getZ(topIdx).toFixed(2));
+   L('z bottom-centre='+pos.getZ(botIdx).toFixed(2));
+   L('z near-leaf(left)='+pos.getZ(leafIdx).toFixed(2));
+   L('z sky(centre-top)='+pos.getZ(skyIdx).toFixed(2));
+   L('camera z='+w.camera.position.z.toFixed(1)+' (camera looks -z, so HIGHER z = closer)');
+ },18000); setTimeout(()=>{const m=w.meshMesh;L("second check mesh="+!!m);},20000);
+};
+document.body.appendChild(f);
+</script></body></html>

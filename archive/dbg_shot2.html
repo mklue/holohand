@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><body><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.width='1200px'; f.style.height='700px';
+f.onload=()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ setTimeout(()=>{
+   const all=[...d.querySelectorAll('canvas')];
+   L('canvases: '+all.map(c=>c.width+'x'+c.height+(c.id?'#'+c.id:'')+(c.getContext('webgl')||c.getContext('webgl2')?'[GL]':'')).join(' | '));
+   // instrument download to grab the blob instead of saving
+   w.__captured=null;
+   const origCreate=w.URL.createObjectURL;
+   w.URL.createObjectURL=(b)=>{ w.__captured=b; return origCreate.call(w.URL,b); };
+   d.getElementById('capture-screenshot').click();
+   setTimeout(async ()=>{
+     const b=w.__captured;
+     if(!b){ L('NO BLOB CAPTURED'); return; }
+     L('blob size='+b.size+' type='+b.type);
+     const bmp=await createImageBitmap(b);
+     const c=document.createElement('canvas'); c.width=bmp.width; c.height=bmp.height;
+     const cx=c.getContext('2d'); cx.drawImage(bmp,0,0);
+     const px=cx.getImageData(0,0,c.width,c.height).data;
+     let sum=0, nonDark=0;
+     for(let i=0;i<px.length;i+=4){ const v=px[i]+px[i+1]+px[i+2]; sum+=v; if(v>120) nonDark++; }
+     L('image '+c.width+'x'+c.height+' avgBrightness='+(sum/(px.length/4)/3).toFixed(1)+' litPixels='+nonDark);
+   },2000);
+ },9000);
+};
+document.body.appendChild(f);
+</script></body></html>

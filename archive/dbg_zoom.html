@@ -1,0 +1,40 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.cssText='width:1100px;height:700px;border:0';
+f.onload=()=>{
+ const w=f.contentWindow;
+ setTimeout(()=>{
+  function hand(z){
+    const lm=Array.from({length:21},()=>({x:0.5,y:0.5,z}));
+    lm[0]={x:0.5,y:0.62,z};
+    const tips=[[8,-0.024],[12,-0.008],[16,0.008],[20,0.024]];
+    for(const [id,off] of tips) lm[id]={x:0.5+off,y:0.36,z};
+    return lm;
+  }
+  // settle at rest
+  for(let i=0;i<20;i++) w.__simHand(hand(0.0));
+  setTimeout(()=>{
+    const st=w.__handState();
+    L('settled restZ='+st.restZ);
+    // now hand stays close, sample zoomVel and actual zoom over time
+    const z0=w.__getZoom();
+    L('zoom before='+z0.toFixed(2));
+    const samples=[];
+    let i=0;
+    const iv=setInterval(()=>{
+      w.__simHand(hand(-0.15));
+      const s=w.__handState();
+      samples.push({zoomVel:s.zoomVel, zoom:w.__getZoom()});
+      if(++i>=20){ clearInterval(iv);
+        const first=samples[0], last=samples[samples.length-1];
+        L('zoomVel first='+first.zoomVel.toFixed(2)+' last='+last.zoomVel.toFixed(2));
+        L('zoom '+z0.toFixed(2)+' -> '+last.zoom.toFixed(2));
+        L('DIRECTION '+(last.zoom<z0?'INOK':'WRONG'));
+      }
+    },50);
+  },1200);
+ },9000);
+};
+document.body.appendChild(f);
+</script></body></html>

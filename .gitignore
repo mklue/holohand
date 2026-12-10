@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Local model weights (downloaded on demand; multi-GB)
+models/
+depthmodel/
+ort/
+
+# Outputs and local state
+backups/
+logs/
+*.log
+*.png
+*.jpg
+*.jpeg
+!tests/*.png
+holohand-*.png

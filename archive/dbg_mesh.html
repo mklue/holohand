@@ -1,0 +1,37 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><pre id="o"></pre>
+<script type="module">
+const L=m=>{document.getElementById('o').textContent+=String(m)+"\n";};
+const f=document.createElement('iframe'); f.src='index.html'; f.style.display='none';
+f.onload=async()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ const blob=await (await fetch('nanobanana_depth.jpeg')).blob();
+ const dt=new DataTransfer(); dt.items.add(new File([blob],'dep.jpg',{type:'image/jpeg'}));
+ const din=d.getElementById('upload-depth'); din.files=dt.files;
+ din.dispatchEvent(new Event('change',{bubbles:true}));
+ setTimeout(()=>{
+   const m=w.meshMesh;
+   if(!m){L('no mesh');return;}
+   const g=m.geometry;
+   const pos=g.attributes.position;
+   let xs=[1e9,-1e9],ys=[1e9,-1e9],zs=[1e9,-1e9];
+   for(let i=0;i<pos.count;i++){
+     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+     if(x<xs[0])xs[0]=x;if(x>xs[1])xs[1]=x;
+     if(y<ys[0])ys[0]=y;if(y>ys[1])ys[1]=y;
+     if(z<zs[0])zs[0]=z;if(z>zs[1])zs[1]=z;
+   }
+   L('verts='+pos.count);
+   L('x '+xs[0].toFixed(1)+'..'+xs[1].toFixed(1));
+   L('y '+ys[0].toFixed(1)+'..'+ys[1].toFixed(1));
+   L('z '+zs[0].toFixed(1)+'..'+zs[1].toFixed(1));
+   const c=g.attributes.color;
+   L('color sample '+[c.getX(0),c.getY(0),c.getZ(0)].map(v=>v.toFixed(2)).join(','));
+   L('cam z='+w.camera.position.z.toFixed(1)+' near='+w.camera.near.toFixed(2)+' far='+w.camera.far.toFixed(1));
+   L('mesh pos '+JSON.stringify(m.position));
+   L('mesh rot '+m.rotation.x.toFixed(2)+','+m.rotation.y.toFixed(2));
+   L('material '+m.material.type+' wireframe='+m.material.wireframe);
+   L('visible='+m.visible+' children='+w.scene.children.length);
+ },4000);
+};
+document.body.appendChild(f);
+</script></body></html>

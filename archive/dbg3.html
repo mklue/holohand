@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><body><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.width='1200px'; f.style.height='700px';
+f.onload=async()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ const blob=await (await fetch('shot_src.jpg')).blob();
+ const dt=new DataTransfer(); dt.items.add(new File([blob],'p.jpg',{type:'image/jpeg'}));
+ const inp=d.getElementById('upload-photo'); inp.files=dt.files;
+ L('input exists: '+(!!inp)+' files='+inp.files.length+' name='+inp.files[0].name+' size='+inp.files[0].size);
+ inp.dispatchEvent(new Event('change',{bubbles:true}));
+ L('after dispatch');
+ setTimeout(()=>{ const b=d.getElementById('status-badge'); L('badge: '+(b?b.innerText:'')); const ui=d.getElementById('depth-progress'); L('progress: '+(ui?ui.innerText||ui.className:'none')); },15000);
+ setTimeout(()=>{ L('mesh='+(!!w.meshMesh)+' verts='+(w.meshMesh?w.meshMesh.geometry.attributes.position.count:0)); },15000);
+};
+document.body.appendChild(f);
+</script></body></html>

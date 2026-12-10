@@ -1,0 +1,33 @@
+<!DOCTYPE html><html><body><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.display='none';
+f.onload=async()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ const blob=await (await fetch('shot_src.jpg')).blob();
+ const dt=new DataTransfer(); dt.items.add(new File([blob],'p.jpg',{type:'image/jpeg'}));
+ const inp=d.getElementById('upload-photo'); inp.files=dt.files;
+ inp.dispatchEvent(new Event('change',{bubbles:true}));
+ const t0=Date.now();
+ const iv=setInterval(()=>{
+   L('t='+((Date.now()-t0)/1000).toFixed(0)+'s mesh='+(!!w.meshMesh)+' verts='+(w.meshMesh&&w.meshMesh.geometry?w.meshMesh.geometry.attributes.position.count:0)+' err='+(w.__lastErr||''));
+   if(w.meshMesh&&w.meshMesh.geometry&&w.meshMesh.geometry.attributes.position.count>1000){
+     clearInterval(iv);
+     const pos=w.meshMesh.geometry.attributes.position;
+     // vertex index for top-left (py small) vs bottom-centre (py large)
+     // grid order is row-major: v = gy*gw+gx
+     const gw=(w.__meshGrid||{}).gw;
+     L('verts='+pos.count+' gw='+(gw||'?'));
+     // sample first row (top of image) and a middle row
+     const n=pos.count;
+     const z0=pos.getZ(0), zLast=pos.getZ(n-1), zMid=pos.getZ(Math.floor(n/2));
+     L('z[first vertex, top-left of image]='+z0.toFixed(2));
+     L('z[last vertex, bottom-right]='+zLast.toFixed(2));
+     L('z[middle]='+zMid.toFixed(2));
+     L('elapsed='+(Date.now()-t0)+'ms');
+   }
+ },300);
+ setTimeout(()=>{ if(!w.meshMesh) L('NO MESH after 25s'); },25000);
+};
+document.body.appendChild(f);
+</script></body></html>

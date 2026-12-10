@@ -1,0 +1,33 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.cssText='width:1100px;height:700px;border:0';
+f.onload=()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ setTimeout(()=>{
+  const cvs=d.querySelector('#canvas-container canvas');
+  const m=w.__getMesh();
+  const r=m.rotation.y;
+  // real drag
+  cvs.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:400,clientY:300,button:0}));
+  w.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:600,clientY:300}));
+  w.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,clientX:600,clientY:300}));
+  setTimeout(()=>{
+   L('DRAG 200px right: rotY '+r.toFixed(3)+' -> '+m.rotation.y.toFixed(3)+'  DELTA='+(m.rotation.y-r).toFixed(3)+' (expect ~1.2)');
+   const z0=w.__getCam().position.z;
+   for(let i=0;i<8;i++) cvs.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-150}));
+   setTimeout(()=>{
+     const z1=w.__getCam().position.z;
+     L('WHEEL x8 in: camZ '+z0.toFixed(2)+' -> '+z1.toFixed(2)+' (expect big decrease)');
+     // drag over the panel must be ignored
+     const before=m.rotation.y;
+     d.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:900,clientY:400,button:0}));
+     w.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:1000,clientY:400}));
+     w.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,clientX:1000,clientY:400}));
+     setTimeout(()=>L('PANEL drag: delta='+(m.rotation.y-before).toFixed(4)+' (expect 0)'),500);
+   },2000);
+  },1500);
+ },9000);
+};
+document.body.appendChild(f);
+</script></body></html>

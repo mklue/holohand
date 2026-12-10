@@ -1,0 +1,26 @@
+<!DOCTYPE html><html><body><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.width='1200px'; f.style.height='700px';
+f.onload=async()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ const blob=await (await fetch('shot_src.jpg')).blob();
+ const img=await w.loadImageFromFile(new File([blob],'p.jpg',{type:'image/jpeg'}));
+ try{ L('ret='+await w.photoToMeshLocal(img));
+ L('type getMesh='+typeof w.__getMesh+' getGrid='+typeof w.__getGrid);
+ L('all globals matching __: '+Object.keys(w).filter(k=>k.startsWith('__')).join(',')); }catch(e){ L('THREW '+e+' :: '+(e&&e.stack||'').split('\n').slice(0,3).join(' / ')); }
+ const m=w.__getMesh&&w.__getMesh(),g=w.__getGrid&&w.__getGrid();
+ if(!m){L('pointsMesh still missing');} 
+
+ const pos=m.geometry.attributes.position,gw=g.gw,gh=g.gh;
+ const idx=(r,c)=>r*gw+c;
+ const leaf=pos.getZ(idx(Math.floor(gh*0.5),Math.floor(gw*0.06)));
+ const sky =pos.getZ(idx(Math.floor(gh*0.08),Math.floor(gw*0.52)));
+ const arch=pos.getZ(idx(Math.floor(gh*0.45),Math.floor(gw*0.35)));
+ L('near-leaf z='+leaf.toFixed(2));
+ L('sky      z='+sky.toFixed(2));
+ L('arch     z='+arch.toFixed(2));
+ L(leaf>sky ? 'CORRECT: near leaf in front of sky' : 'REVERSED: sky in front of leaf');
+};
+document.body.appendChild(f);
+</script></body></html>

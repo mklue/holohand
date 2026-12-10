@@ -1,0 +1,24 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Obscura probe 2</title></head>
+<body><pre id="o">starting…</pre>
+<script>
+const L=m=>{document.getElementById('o').textContent+=String(m)+"\n";console.log(m);};
+const has=(n)=>typeof window[n]!=='undefined'?'yes':'NO';
+(async()=>{
+ L('A WebGPU: '+(navigator.gpu?'yes':'NO'));
+ L('B WebGL2: '+(document.createElement('canvas').getContext('webgl2')?'yes':'NO'));
+ L('C WASM: '+(typeof WebAssembly!=='undefined'?'yes':'NO'));
+ L('D OffscreenCanvas: '+(typeof OffscreenCanvas!=='undefined'?'yes':'NO'));
+ L('E Worker: '+(typeof Worker!=='undefined'?'yes':'NO'));
+ L('F SharedArrayBuffer: '+(typeof SharedArrayBuffer!=='undefined'?'yes':'NO'));
+ L('G crossOriginIsolated: '+self.crossOriginIsolated);
+ L('H createImageBitmap: '+(typeof createImageBitmap!=='undefined'?'yes':'NO'));
+ L('I userAgent: '+navigator.userAgent);
+ L('J caches API: '+(typeof caches!=='undefined'?'yes':'NO'));
+ L('K IndexedDB: '+(typeof indexedDB!=='undefined'?'yes':'NO'));
+ try{ const r=await fetch('depthmodel/onnx/model_fp16.onnx',{method:'HEAD'}); L('L local fetch HEAD: '+r.status); }catch(e){ L('L local fetch FAIL '+e.message); }
+ try{ const r=await fetch('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.wasm.min.mjs',{method:'HEAD'}); L('M CDN fetch: '+r.status); }catch(e){ L('M CDN FAIL '+e.message); }
+ try{ const r=await fetch('https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/config.json'); L('N HF fetch: '+r.status+' '+(await r.text()).slice(0,40)); }catch(e){ L('N HF FAIL '+e.message); }
+ L('DONE');
+ window.DONE=true;
+})();
+</script></body></html>

@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><body><pre id="o"></pre>
+<script type="module">
+const L=m=>document.getElementById('o').textContent+=m+"\n";
+const f=document.createElement('iframe'); f.src='index.html'; f.style.display='block'; f.style.width='1200px'; f.style.height='700px';
+f.onload=async()=>{
+ const d=f.contentDocument,w=f.contentWindow;
+ w.addEventListener('error',e=>L('ERR '+e.message));
+ const oc=console.error; w.console.error=(...a)=>{L('console.error: '+a.map(String).join(' ')); oc.apply(w.console,a);};
+ const ol=w.console.log; w.console.log=(...a)=>{L('log: '+a.map(String).join(' ')); ol.apply(w.console,a);};
+ const blob=await (await fetch('shot_src.jpg')).blob();
+ const dt=new DataTransfer(); dt.items.add(new File([blob],'p.jpg',{type:'image/jpeg'}));
+ const inp=d.getElementById('upload-photo'); inp.files=dt.files;
+ L('dispatching change');
+ inp.dispatchEvent(new Event('change',{bubbles:true}));
+ setTimeout(()=>{ try{ (async()=>{ const r=await w.photoToMeshLocal(await w.loadImageFromFile(new File([blob],'p.jpg',{type:'image/jpeg'}))); L('direct call ok '+r); })(); }catch(e){ L('direct call threw '+e); } },500);
+ setTimeout(()=>{
+   L('mesh now: '+(!!w.meshMesh));
+   const ui=d.getElementById('depth-progress');
+   L('ui text: '+(d.body.innerText.match(/[A-Z][^\n]{5,60}(depth|Depth|Fail|GPU|mesh)[^\n]{0,40}/g)||[]).slice(0,4).join(' | '));
+ },12000);
+};
+document.body.appendChild(f);
+</script></body></html>

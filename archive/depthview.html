@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Depth Map Viewer — what the model actually produces</title>
+<style>
+  html,body{margin:0;background:#0b0d10;color:#e6e8eb;font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
+  header{padding:14px 18px;border-bottom:1px solid #1e2228;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  h1{font-size:15px;margin:0;letter-spacing:.2px}
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-left:auto}
+  label.btn{cursor:pointer;background:#2563eb;border-radius:7px;padding:8px 14px;font-size:13px;font-weight:600}
+  label.btn input{display:none}
+  button{background:#1a1f26;color:#e6e8eb;border:1px solid #2a3038;border-radius:7px;padding:8px 12px;font-size:13px;cursor:pointer}
+  button:hover{background:#232a33}
+  button.on{background:#2563eb;border-color:#2563eb}
+  .status{font-size:12px;color:#98a2b3;padding:8px 18px;border-bottom:1px solid #1e2228;min-height:18px}
+  .wrap{display:flex;gap:14px;padding:14px 18px;align-items:flex-start;flex-wrap:wrap}
+  .panel{flex:1 1 320px;min-width:280px}
+  .panel h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#98a2b3;margin:0 0 7px}
+  canvas{width:100%;height:auto;display:block;border-radius:8px;background:#000;border:1px solid #1e2228;image-rendering:pixelated}
+  .meta{font-size:12px;color:#98a2b3;margin-top:7px;line-height:1.6;font-variant-numeric:tabular-nums}
+  .meta b{color:#e6e8eb;font-weight:600}
+  .bar{height:10px;border-radius:5px;margin-top:8px;border:1px solid #2a3038}
+  .err{color:#f87171;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Depth Map Viewer</h1>
+  <div class="controls">
+    <label class="btn">Load photo<input type="file" id="file" accept="image/*"></label>
+    <button id="demo">Use demo photo</button>
+  </div>
+</header>
+<div class="status" id="status">Waiting for a photo.</div>
+
+<div class="wrap">
+  <div class="panel">
+    <h2>Source photo</h2>
+    <canvas id="c-src"></canvas>
+    <div class="meta" id="m-src">—</div>
+  </div>
+
+  <div class="panel">
+    <h2>Depth map <span style="text-transform:none;letter-spacing:0;font-weight:400">— grey; bright = far (as rendered)</span></h2>
+    <canvas id="c-depth"></canvas>
+    <div class="meta" id="m-depth">—</div>
+  </div>
+
+  <div class="panel">
+    <h2>Contrast stretched <span style="text-transform:none;letter-spacing:0;font-weight:400">— 2%–98% percentile</span></h2>
+    <canvas id="c-stretch"></canvas>
+    <div class="meta" id="m-stretch">—</div>
+  </div>
+
+  <div class="panel">
+    <h2>Colour ramp <span style="text-transform:none;letter-spacing:0;font-weight:400">— turbo, near = red</span></h2>
+    <canvas id="c-ramp"></canvas>
+    <div class="meta" id="m-ramp">—</div>
+    <div class="bar" id="bar"></div>
+  </div>
+</div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const status = m => { $('status').textContent = m; };
+const MODEL = 'depthmodel/onnx/model_fp16.onnx';
+const S = 518;
+let sess = null, ort = null;
+
+async function getSession() {
+  if (sess) return sess;
+  status('Loading ONNX runtime… (first time only)');
+  ort = (await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.wasm.min.mjs')).default;
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = location.origin + '/ort/';
+  status('Loading model (27 MB)…');
+  sess = await ort.InferenceSession.create(MODEL, { executionProviders: ['wasm'] });
+  return sess;
+}
+
+function drawTo(canvas, src, w, h) {
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').drawImage(src, 0, 0, w, h);
+}
+
+function turbo(t) {
+  // compact turbo-ish ramp: blue -> cyan -> green -> yellow -> red
+  t = Math.max(0, Math.min(1, t));
+  const stops = [[48,18,59],[70,134,251],[32,196,178],[129,231,79],[248,203,53],[248,89,36],[165,20,20]];
+  const x = t * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), f = x - i;
+  const a = stops[i], b = stops[i + 1];
+  return [a[0] + (b[0]-a[0])*f, a[1] + (b[1]-a[1])*f, a[2] + (b[2]-a[2])*f].map(Math.round);
+}
+
+async function analyse(imgEl) {
+  try {
+    const t0 = performance.now();
+    await getSession();
+
+    // --- source, letterboxed the same way the app does it ---
+    const lc = document.createElement('canvas'); lc.width = S; lc.height = S;
+    const lg = lc.getContext('2d', { willReadFrequently: true });
+    lg.fillStyle = '#000'; lg.fillRect(0, 0, S, S);
+    const r = Math.min(S / imgEl.width, S / imgEl.height);
+    const dw = imgEl.width * r, dh = imgEl.height * r;
+    lg.drawImage(imgEl, (S - dw) / 2, (S - dh) / 2, dw, dh);
+    drawTo($('c-src'), lc, S, S);
+    $('m-src').innerHTML = `<b>${imgEl.width}×${imgEl.height}</b> letterboxed to ${S}×${S}<br>` +
+      `content box ${Math.round(dw)}×${Math.round(dh)} — padded ${Math.round((S-dw)/2)}px each side`;
+
+    // --- normalise + infer ---
+    const px = lg.getImageData(0, 0, S, S).data;
+    const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
+    const data = new Float32Array(3 * S * S);
+    for (let i = 0; i < S * S; i++)
+      for (let ch = 0; ch < 3; ch++)
+        data[ch * S * S + i] = (px[i * 4 + ch] / 255 - mean[ch]) / std[ch];
+
+    status('Running inference…');
+    const t1 = performance.now();
+    const out = await sess.run({ pixel_values: new ort.Tensor('float32', data, [1, 3, S, S]) });
+    const key = Object.keys(out)[0];
+    const dims = out[key].dims;
+    const H = dims[dims.length - 2], W = dims[dims.length - 1];
+    const d = out[key].data;
+    const inferMs = Math.round(performance.now() - t1);
+
+    let mn = Infinity, mx = -Infinity;
+    for (let i = 0; i < W * H; i++) { const v = d[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    const span = (mx - mn) || 1;
+
+    // percentiles for the stretch view
+    const sorted = Float32Array.from(d).sort();
+    const p2 = sorted[Math.floor(sorted.length * 0.02)];
+    const p98 = sorted[Math.floor(sorted.length * 0.98)];
+
+    // --- as rendered: bright = far (inverted, as the app does) ---
+    const cvA = document.createElement('canvas'); cvA.width = W; cvA.height = H;
+    const gA = cvA.getContext('2d'); const iA = gA.createImageData(W, H);
+    // --- stretched ---
+    const gB = cvA.getContext('2d'); // reuse pattern below
+    const cvB = document.createElement('canvas'); cvB.width = W; cvB.height = H;
+    const gBc = cvB.getContext('2d'); const iB = gBc.createImageData(W, H);
+    // --- ramp ---
+    const cvC = document.createElement('canvas'); cvC.width = W; cvC.height = H;
+    const gC = cvC.getContext('2d'); const iC = gC.createImageData(W, H);
+
+    const bins = new Array(16).fill(0);
+    for (let i = 0; i < W * H; i++) {
+      const n = (d[i] - mn) / span;                 // 0 = far, 1 = near
+      const inv = 1 - n;                            // app convention: bright = far
+      const b = Math.round(inv * 255);
+      iA.data[i*4] = b; iA.data[i*4+1] = b; iA.data[i*4+2] = b; iA.data[i*4+3] = 255;
+
+      const st = Math.max(0, Math.min(1, (inv - p2 / span) / ((p98 - p2) / span || 1)));
+      const sb = Math.round(st * 255);
+      iB.data[i*4] = sb; iB.data[i*4+1] = sb; iB.data[i*4+2] = sb; iB.data[i*4+3] = 255;
+
+      const c = turbo(n);                           // near = red
+      iC.data[i*4] = c[0]; iC.data[i*4+1] = c[1]; iC.data[i*4+2] = c[2]; iC.data[i*4+3] = 255;
+
+      bins[Math.min(15, Math.floor(n * 16))]++;
+    }
+    gA.putImageData(iA, 0, 0);
+    gBc.putImageData(iB, 0, 0);
+    gC.putImageData(iC, 0, 0);
+
+    drawTo($('c-depth'), cvA, W, H);
+    drawTo($('c-stretch'), cvB, W, H);
+    drawTo($('c-ramp'), cvC, W, H);
+
+    $('m-depth').innerHTML =
+      `<b>${W}×${H}</b> raw output &nbsp;·&nbsp; inferred in <b>${inferMs} ms</b><br>` +
+      `raw range <b>${mn.toFixed(2)}</b> … <b>${mx.toFixed(2)}</b> (span ${span.toFixed(2)})`;
+
+    $('m-stretch').innerHTML =
+      `2nd pct <b>${p2.toFixed(2)}</b> · 98th pct <b>${p98.toFixed(2)}</b><br>` +
+      `the middle ${(100 * (p98 - p2) / span).toFixed(1)}% of the raw range carries the scene`;
+
+    // how evenly is the depth used?
+    const mid = bins.slice(4, 12).reduce((a, b) => a + b, 0) / (W * H) * 100;
+    $('m-ramp').innerHTML =
+      `near = <b style="color:#f85926">red</b> · mid = <b style="color:#81e74f">green</b> · far = <b style="color:#467efb">blue</b><br>` +
+      `mid-range bins hold <b>${mid.toFixed(1)}%</b> of pixels — higher means smoother depth`;
+
+    $('bar').style.background =
+      'linear-gradient(to right,' + Array.from({length:11},(_,i)=>`rgb(${turbo(i/10).join(',')})`).join(',') + ')';
+
+    status(`Done — ${W}×${H} depth in ${inferMs} ms ` +
+      `(total ${Math.round(performance.now()-t0)} ms). ` +
+      'Compare the four panels: if "as rendered" looks washed out but "stretched" looks good, the contrast is in the normalisation, not the model.');
+  } catch (e) {
+    status('Failed: ' + (e && e.message));
+    console.error(e);
+  }
+}
+
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => analyse(img);
+  img.onerror = () => status('Could not decode that image.');
+  img.src = URL.createObjectURL(f);
+});
+
+$('demo').addEventListener('click', () => {
+  const img = new Image();
+  img.onload = () => analyse(img);
+  img.src = 'shot_src.jpg';
+});
+
+// auto-run the demo so the page is never empty
+$('demo').click();
+</script>
+</body>
+</html>

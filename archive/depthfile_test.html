@@ -1,0 +1,41 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#0b0d10;color:#e6e8eb;font-family:system-ui;padding:10px}
+canvas{max-width:100%;border:1px solid #222;border-radius:6px;display:block}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+h3{font-size:12px;color:#98a2b3;margin:2px 0 4px}
+</style></head><body>
+<div class="row">
+ <div><h3>depth png (as saved)</h3><canvas id="a"></canvas></div>
+ <div><h3>inverted (bright=near)</h3><canvas id="b"></canvas></div>
+ <div><h3>contrast stretched</h3><canvas id="c"></canvas></div>
+</div>
+<script type="module">
+(async()=>{
+ const img=new Image(); img.src='nanobanana_depth.jpeg'; await img.decode();
+ const W=img.width,H=img.height;
+ const draw=(el,fn)=>{
+   const c=document.getElementById(el); c.width=W; c.height=H;
+   const g=c.getContext('2d',{willReadFrequently:true});
+   g.drawImage(img,0,0);
+   const id=g.getImageData(0,0,W,H);
+   const out=new ImageData(W,H);
+   const hist=new Array(256).fill(0);
+   for(let i=0;i<W*H;i++) hist[id.data[i*4]]++;
+   // percentiles
+   let acc=0, p2=0, p98=255;
+   for(let v=0;v<256;v++){acc+=hist[v]; if(acc>=W*H*0.02&&!p2)p2=v; if(acc>=W*H*0.98){p98=v;break;}}
+   for(let i=0;i<W*H;i++){
+     let v=id.data[i*4];
+     const o=fn(v,p2,p98);
+     out.data[i*4]=out.data[i*4+1]=out.data[i*4+2]=o; out.data[i*4+3]=255;
+   }
+   g.putImageData(out,0,0);
+   return {p2,p98};
+ };
+ const r1=draw('a',v=>v);
+ const r2=draw('b',v=>255-v);
+ const r3=draw('c',(v,p2,p98)=>Math.max(0,Math.min(255,Math.round((v-p2)/(p98-p2)*255))));
+ document.title='P2='+r1.p2+' P98='+r1.p98+' SIZE='+W+'x'+H;
+ console.log('p2',r1.p2,'p98',r1.p98);
+})();
+</script></body></html>
