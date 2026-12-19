@@ -10,10 +10,13 @@ zoom and screenshot — by mouse or by hand in front of a webcam.
 ## Run it
 
 ```bash
-cd ~/.openclaw/workspace/projects/hollohand
-./.venv/bin/python serve.py 8792        # first run loads Marigold onto the GPU (~16 s)
+git clone https://github.com/mklue/hollohand && cd hollohand
+python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt
+./.venv/bin/python serve.py 8792       # first run loads Marigold onto the GPU (~16 s)
 # open http://127.0.0.1:8792/index.html
 ```
+
+Marigold (~5.5 GB) downloads on first run and then stays resident on the GPU. ~1.1 s per image.
 
 The model stays resident on the GPU after the first load. ~1.1 s per image.
 
@@ -34,7 +37,7 @@ Swap back to HolloHand:
 
 ```bash
 systemctl --user stop kintsugi
-cd ~/.openclaw/workspace/projects/hollohand
+mkdir -p logs
 nohup ./.venv/bin/python -u serve.py 8792 > logs/serve.log 2>&1 &
 ```
 
@@ -47,9 +50,9 @@ listener survives, the upstream does not.
 
 ### Model is Marigold, not Depth Anything V2
 
-The portal description in Control UI still says *"Depth Anything V2 Base"*. That is
-**stale**. `serve.py` loads `prs-eth/marigold-depth-v1-1` (line 15, `REPO`). The
-browser fallback is separate.
+`serve.py` loads `prs-eth/marigold-depth-v1-1` (see `REPO`). Anywhere this project is
+described as using Depth Anything V2 is **stale**: Depth Anything appears only in the
+browser fallback path.
 
 If the GPU server isn't running, the page **falls back to an in-browser ONNX model**
 automatically — slower and lower quality, but it never hard-fails.
