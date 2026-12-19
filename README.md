@@ -4,7 +4,9 @@ Photo → 3D relief viewer. Upload an image, get a depth-based mesh you can rota
 zoom and screenshot — by mouse or by hand in front of a webcam.
 
 **Status: working and complete (2026-12-09).**
- ![HolloHand: a photo displaced into a depth relief, rotated in the viewer](media/hero.png)
+
+![HolloHand: a photo displaced into a depth relief, rotated in the viewer](media/hero.png)
+
 ---
 
 ## Run it
