@@ -17,3 +17,4 @@ logs/
 *.jpeg
 !tests/*.png
 holohand-*.png
+!media/*.png

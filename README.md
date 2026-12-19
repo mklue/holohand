@@ -4,7 +4,7 @@ Photo → 3D relief viewer. Upload an image, get a depth-based mesh you can rota
 zoom and screenshot — by mouse or by hand in front of a webcam.
 
 **Status: working and complete (2026-12-09).**
-
+ ![HolloHand: a photo displaced into a depth relief, rotated in the viewer](media/hero.png)
 ---
 
 ## Run it
@@ -18,7 +18,6 @@ python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt
 
 Marigold (~5.5 GB) downloads on first run and then stays resident on the GPU. ~1.1 s per image.
 
-The model stays resident on the GPU after the first load. ~1.1 s per image.
 
 ### GPU conflict with Kintsugi-27B (measured 2026-12-09)
 
